@@ -2,6 +2,7 @@
 import os
 import shutil
 from abc import ABC
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple, Type
 
 
@@ -30,7 +31,15 @@ class Platform(ABC):
         return ['GPU', 'NPU', 'XPU', 'MXC', 'MPS']
 
     @staticmethod
+    @lru_cache
     def get_platform(platform: str = None) -> Type['Platform']:
+        """The platform class for ``platform``; None probes this machine.
+
+        Cached: the probe shells out to ``shutil.which`` up to four times, and the device hot paths
+        (``get_local_device`` and everything that moves a tensor through it) ask per tensor, so an
+        uncached probe dominated the host side of a training step. The device itself stays
+        uncached -- it is mutable process state (see ``Torch.get_current_device``).
+        """
         if platform is None:
             from .mps import is_mps_available
             if shutil.which('npu-smi'):
